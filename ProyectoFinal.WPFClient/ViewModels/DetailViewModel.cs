@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Threading.Tasks;
 using System.Windows;
 using ProyectoFinal.Domain.Entities;
 using ProyectoFinal.WPFClient.Commands;
@@ -11,6 +12,12 @@ namespace ProyectoFinal.WPFClient.ViewModels
 {
     public class DetailViewModel : INotifyPropertyChanged
     {
+        // Propiedad para saber si estamos editando (ID > 0) o creando (ID = 0)
+        public int VehiculoId { get; set; } = 0;
+
+        // Evento para avisar a la Vista de que se ha guardado con éxito
+        public event Action? GuardadoExitoso;
+
         private string _marca = string.Empty;
         public string Marca
         {
@@ -32,6 +39,13 @@ namespace ProyectoFinal.WPFClient.ViewModels
             set { _precio = value; OnPropertyChanged(nameof(Precio)); }
         }
 
+        private string _tipoCombustible = string.Empty;
+        public string TipoCombustible
+        {
+            get => _tipoCombustible;
+            set { _tipoCombustible = value; OnPropertyChanged(nameof(TipoCombustible)); }
+        }
+
         public RelayCommand GuardarCommand { get; }
 
         public DetailViewModel()
@@ -44,23 +58,43 @@ namespace ProyectoFinal.WPFClient.ViewModels
             using var client = new HttpClient();
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Session.Token);
 
-            var nuevoVehiculo = new Coche
+            var vehiculo = new Coche
             {
+                Id = this.VehiculoId,
                 Marca = this.Marca,
                 Modelo = this.Modelo,
-                Precio = decimal.TryParse(this.Precio, out var p) ? p : 0
+                Precio = decimal.TryParse(this.Precio, out var p) ? p : 0,
+                TipoCombustible = this.TipoCombustible
             };
 
             try
             {
-                var response = await client.PostAsJsonAsync("http://localhost:5168/api/Vehiculo", nuevoVehiculo);
-                if (response.IsSuccessStatusCode)
+                HttpResponseMessage response;
+
+                if (VehiculoId > 0)
                 {
-                    MessageBox.Show("Vehículo creado correctamente.");
+                    // Si hay ID, es una EDICIÓN (PUT)
+                    response = await client.PutAsJsonAsync($"http://localhost:5168/api/Vehiculo/{VehiculoId}", vehiculo);
                 }
                 else
                 {
-                    MessageBox.Show("Error al crear el vehículo.");
+                    // Si no hay ID, es una CREACIÓN (POST)
+                    response = await client.PostAsJsonAsync("http://localhost:5168/api/Vehiculo", vehiculo);
+                }
+
+                if (response.IsSuccessStatusCode)
+                {
+                    if (VehiculoId > 0)
+                        MessageBox.Show("Registro modificado correctamente.");
+                    else
+                        MessageBox.Show("Vehículo creado correctamente.");
+
+                    // Disparar el evento para que la vista vuelva a la Master
+                    GuardadoExitoso?.Invoke();
+                }
+                else
+                {
+                    MessageBox.Show("Error al guardar el vehículo.");
                 }
             }
             catch (Exception ex)
